@@ -5,6 +5,8 @@ plugins {
 }
 
 android {
+    namespace "com.mendhak.conscryptprovider"
+
     compileSdk 32
 
     defaultConfig {
