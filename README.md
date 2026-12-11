@@ -22,9 +22,38 @@ You can verify the APK checksum using:
 
 ## Instructions for developers
 
-In the app startup code, you can look for the APK being installed, and if it is, include it.   
+In the app startup code, you can look for the APK being installed, and if it is, include it.
 
-First, get your helper methods ready
+```java
+public static boolean isConscryptPackageInstalled(Context context){
+    List<ApplicationInfo> packages;
+    PackageManager pm;
+    pm = context.getPackageManager();
+    packages = pm.getInstalledApplications(0);
+    for (ApplicationInfo packageInfo : packages) {
+        if(packageInfo.packageName.equals("com.mendhak.conscryptprovider")) {
+            return true;
+        }
+    }
+    return false;
+}
+```
+
+For [Android 11 onwards](https://developer.android.com/training/package-visibility/declaring#package-name), you'll have to include a `queries` block in `AndroidManifest.xml`: 
+
+```xml
+<manifest ...>
+...
+
+    <queries>
+        <package android:name="com.mendhak.conscryptprovider" />
+    </queries>
+
+</manifest>
+
+```
+
+Next, get your helper methods ready
 
 ```java
 public static String getPackageSignature(String targetPackage, Context context) throws PackageManager.NameNotFoundException, CertificateException, NoSuchAlgorithmException {
@@ -57,35 +86,35 @@ Then early in the application lifecycle, do this:
 ```java
 // You should probably check if com.mendhak.conscryptprovider is installed first. 
 // https://stackoverflow.com/q/6758841/974369
-// Then:
-try {
-    //Get signature to compare - either Github or F-Droid versions
-    //~/Android/Sdk/build-tools/33.0.0/apksigner verify --print-certs -v ~/Downloads/com.mendhak.conscryptprovider_3.apk
-    String signature = getPackageSignature("com.mendhak.conscryptprovider", context);
-    if (
-            signature.equalsIgnoreCase("C7:90:8D:17:33:76:1D:F3:CD:EB:56:67:16:C8:00:B5:AF:C5:57:DB")
-            || signature.equalsIgnoreCase("9D:E1:4D:DA:20:F0:5A:58:01:BE:23:CC:53:34:14:11:48:76:B7:5E")
-    ) {
+if(isConscryptPackageInstalled(context)) {
+    try {
+        //Get signature to compare - either Github or F-Droid versions
+        //~/Android/Sdk/build-tools/33.0.0/apksigner verify --print-certs -v ~/Downloads/com.mendhak.conscryptprovider_3.apk
+        String signature = getPackageSignature("com.mendhak.conscryptprovider", context);
+            if (
+                    signature.equalsIgnoreCase("C7:90:8D:17:33:76:1D:F3:CD:EB:56:67:16:C8:00:B5:AF:C5:57:DB")
+                    || signature.equalsIgnoreCase("9D:E1:4D:DA:20:F0:5A:58:01:BE:23:CC:53:34:14:11:48:76:B7:5E")
+            ) {
         signatureMatch = true;
+                }
+                else {
+                Log.e("com.mendhak.conscryptprovider found, but with an invalid signature. Ignoring.");
+                return;
+                        }
+        
+        //https://gist.github.com/ByteHamster/f488f9993eeb6679c2b5f0180615d518
+        Context targetContext = context.createPackageContext("com.mendhak.conscryptprovider",
+                Context.CONTEXT_INCLUDE_CODE | Context.CONTEXT_IGNORE_SECURITY);
+        ClassLoader classLoader = targetContext.getClassLoader();
+        Class installClass = classLoader.loadClass("com.mendhak.conscryptprovider.ConscryptProvider");
+        Method installMethod = installClass.getMethod("install", new Class[]{});
+            installMethod.invoke(null);
+        installed = true;
+            Log.i("Conscrypt Provider installed");
+    } catch (Exception e) {
+            Log.e("Could not install Conscrypt Provider", e);
     }
-    else {
-        Log.e("com.mendhak.conscryptprovider found, but with an invalid signature. Ignoring.");
-        return;
-    }
-
-    //https://gist.github.com/ByteHamster/f488f9993eeb6679c2b5f0180615d518
-    Context targetContext = context.createPackageContext("com.mendhak.conscryptprovider",
-            Context.CONTEXT_INCLUDE_CODE | Context.CONTEXT_IGNORE_SECURITY);
-    ClassLoader classLoader = targetContext.getClassLoader();
-    Class installClass = classLoader.loadClass("com.mendhak.conscryptprovider.ConscryptProvider");
-    Method installMethod = installClass.getMethod("install", new Class[]{});
-    installMethod.invoke(null);
-    installed = true;
-    Log.i("Conscrypt Provider installed");
-} catch (Exception e) {
-    Log.e("Could not install Conscrypt Provider", e);
 }
-
 ```
 
 Of course within the app, you'll also need to provide instructions for users to install the APK.
