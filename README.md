@@ -6,7 +6,7 @@ Users will need to install the APK, and app developers will need to add code to 
 
 ## Instructions for users
 
-Download the app from [F-Droid](https://f-droid.org/packages/com.mendhak.conscryptprovider/) or go to the [releases](https://github.com/mendhak/Conscrypt-Provider/releases).  Download the `.apk` file and install it. 
+Download the app from [F-Droid](https://f-droid.org/packages/com.mendhak.conscryptprovider/) or go to the [releases](https://github.com/mendhak/Conscrypt-Provider/releases). F-Droid installs the APK that matches the phone's CPU. The GitHub release has two files: `conscrypt-provider-5-armeabi-v7a.apk` for 32-bit ARM and `conscrypt-provider-5-arm64-v8a.apk` for 64-bit ARM.
 
 (Optional) It's always a good idea to verify downloads (the method below only works with apk from the release section). First get my PGP public key
 
@@ -14,11 +14,13 @@ Download the app from [F-Droid](https://f-droid.org/packages/com.mendhak.conscry
 
 You can verify the APK signature using:
 
-    gpg --verify ~/Downloads/conscrypt-provider-1.apk.asc
+    gpg --verify ~/Downloads/conscrypt-provider-5-armeabi-v7a.apk.asc
+    gpg --verify ~/Downloads/conscrypt-provider-5-arm64-v8a.apk.asc
 
 You can verify the APK checksum using:
 
-    sha256sum -c ~/Downloads/conscrypt-provider-1.apk.SHA256
+    sha256sum -c ~/Downloads/conscrypt-provider-5-armeabi-v7a.apk.SHA256
+    sha256sum -c ~/Downloads/conscrypt-provider-5-arm64-v8a.apk.SHA256
 
 ## Instructions for developers
 
