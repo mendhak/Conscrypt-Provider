@@ -1,7 +1,24 @@
+import com.android.build.api.variant.FilterConfiguration
+
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
-    id 'signing'
+}
+
+// One Gradle invocation builds one ABI so F-Droid finds a single APK.
+// Published versionCode is base * 10 + offset: 1 armeabi-v7a, 2 arm64-v8a.
+def supportedAbis = ['armeabi-v7a', 'arm64-v8a']
+def abiVersionOffsets = [
+        'armeabi-v7a': 1,
+        'arm64-v8a'  : 2,
+]
+
+def targetAbi = null
+if (project.hasProperty('targetAbi')) {
+    targetAbi = project.property('targetAbi').toString().trim()
+    if (!supportedAbis.contains(targetAbi)) {
+        throw new GradleException("Unsupported targetAbi '${targetAbi}'. Supported ABIs: ${supportedAbis.join(', ')}.")
+    }
 }
 
 android {
@@ -13,8 +30,8 @@ android {
         applicationId "com.mendhak.conscryptprovider"
         minSdk 24
         targetSdk 32
-        versionCode 4
-        versionName "4"
+        versionCode 5
+        versionName "5"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -23,6 +40,24 @@ android {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    packaging {
+        jniLibs {
+            excludes += "lib/x86/**"
+            excludes += "lib/x86_64/**"
+        }
+    }
+
+    splits {
+        abi {
+            enable targetAbi != null
+            reset()
+            if (targetAbi != null) {
+                include targetAbi
+            }
+            universalApk false
         }
     }
     compileOptions {
@@ -52,6 +87,29 @@ android {
     }
 }
 
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.outputs.each { output ->
+            if (variant.buildType != "release") {
+                return
+            }
+            def abiFilter = output.filters.find { it.filterType == FilterConfiguration.FilterType.ABI }
+            if (abiFilter == null) {
+                return
+            }
+            def abi = abiFilter.identifier
+            def abiCode = abiVersionOffsets[abi]
+            if (abiCode == null) {
+                throw new GradleException("Unsupported ABI split '${abi}'. Supported ABIs: ${supportedAbis.join(', ')}.")
+            }
+            def versionName = output.versionName.getOrElse(android.defaultConfig.versionName)
+            def baseVersionCode = output.versionCode.getOrElse(android.defaultConfig.versionCode)
+            output.versionCode.set(baseVersionCode * 10 + abiCode)
+            output.outputFileName.set("conscrypt-provider-${versionName}-${abi}.apk")
+        }
+    }
+}
+
 dependencies {
 
     implementation 'androidx.core:core-ktx:1.8.0'
@@ -63,32 +121,38 @@ dependencies {
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.4.0'
 }
 
-task copyFinalAPK(group:'build') {
-    //Copies final APK to this directory
-    def finalApkName = "conscrypt-provider-"+android.defaultConfig.versionName+".apk"
-
-    copy{
-        from "build/outputs/apk/release/app-release.apk"
-        into "./"
-
-        // Use a closure to map the file name
-        rename { String fileName ->
-            fileName.replace("app-release.apk", finalApkName)
+tasks.register("copyFinalAPK") {
+    group = "build"
+    description = "Builds, signs, and checksums one release APK per ARM ABI."
+    doLast {
+        def versionName = android.defaultConfig.versionName
+        supportedAbis.each { abi ->
+            exec {
+                workingDir rootProject.projectDir
+                commandLine rootProject.file("gradlew").absolutePath,
+                        ":app:assembleRelease",
+                        "-PtargetAbi=${abi}",
+                        "--no-daemon",
+                        "--project-cache-dir",
+                        new File(System.getProperty("java.io.tmpdir"), "conscrypt-provider-${abi}").absolutePath
+            }
+            def apkName = "conscrypt-provider-${versionName}-${abi}.apk"
+            def builtApk = layout.buildDirectory.file("outputs/apk/release/${apkName}").get().asFile
+            copy {
+                from builtApk
+                into layout.projectDirectory
+            }
+            def published = layout.projectDirectory.file(apkName).asFile
+            if (published.isFile()) {
+                // Verify with gpg --verify conscrypt-provider-5-arm64-v8a.apk.asc
+                exec {
+                    commandLine "gpg", "--batch", "--no-tty", "--detach-sign", "--armor", "--yes", published.absolutePath
+                }
+                // Verify with sha256sum -c conscrypt-provider-5-arm64-v8a.apk.SHA256
+                ant.checksum(file: published, fileext: ".SHA256", algorithm: "SHA-256", pattern: "{0} {1}")
+            }
         }
     }
-    //PGP Sign
-    //Verify with gpg --verify ~/Downloads/conscrypt-provider-71.apk.asc
-    if(file(finalApkName).isFile()){
-        signing {
-            useGpgCmd()
-            sign file(finalApkName)
-        }
-
-        //SHA256 Checksum
-        //Verify with sha256sum -c ~/Downloads/conscrypt-provider-71.apk.SHA256
-        ant.checksum(file: finalApkName, fileext: '.SHA256', algorithm: "SHA-256", pattern: "{0} {1}")
-    }
-
 }
 
 task deleteReleaseAPKs(group:"build", type:Delete){
